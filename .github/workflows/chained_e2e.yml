@@ -1,0 +1,41 @@
+name: 'Testing: E2E (Chained)'
+
+on:
+  workflow_run:
+    workflows: ['Trigger E2E']
+    types: ['completed']
+
+permissions:
+  contents: read
+
+jobs:
+  download_repo_name:
+    runs-on: ubuntu-latest
+    outputs:
+      repo_name: '${{ steps.output-repo-name.outputs.repo_name }}'
+      head_sha: '${{ steps.output-repo-name.outputs.head_sha }}'
+    steps:
+      - name: 'Download the repo_name artifact'
+        uses: actions/download-artifact@v4
+        with:
+          name: 'repo_name'
+          run-id: '${{ github.event.workflow_run.id }}'
+          path: '${{ runner.temp }}/artifacts'
+      - name: 'Output Repo Name and SHA'
+        id: 'output-repo-name'
+        run: |
+          echo "repo_name=$(cat '${{ runner.temp }}/artifacts/repo_name')" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$(cat '${{ runner.temp }}/artifacts/head_sha')" >> "$GITHUB_OUTPUT"
+
+  consume_attacker_checkout:
+    runs-on: ubuntu-latest
+    needs: download_repo_name
+    steps:
+      - name: 'Checkout repository and SHA from workflow_run artifact'
+        uses: actions/checkout@v4
+        with:
+          repository: '${{ needs.download_repo_name.outputs.repo_name }}'
+          ref: '${{ needs.download_repo_name.outputs.head_sha }}'
+          persist-credentials: false
+      - name: 'Run marker script from checked-out (PR-controlled) repository'
+        run: bash ./poc/marker.sh
